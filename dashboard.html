@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Enterprise mmWave Compliance Lab</title>
+<style>
+:root { --neon:#00ffcc; --bg:#050505; --warn:#ffcc00; --alarm:#ff3300; }
+body{margin:0;background:var(--bg);color:var(--neon);font-family:'Courier New',monospace;overflow:hidden}
+body.alarm-active{background:#300000}
+#dashboard{position:absolute;top:20px;left:20px;background:rgba(10,10,15,.95);padding:20px;border:1px solid var(--neon);width:320px}
+#alarm-banner{display:none;color:white;background:var(--alarm);padding:5px;text-align:center;font-weight:bold;margin-bottom:10px}
+.controls{margin-top:15px;border-top:1px dashed #444;padding-top:10px}
+button{background:transparent;border:1px solid var(--neon);color:var(--neon);padding:8px;width:100%;cursor:pointer;margin-bottom:5px}
+.limit-control{margin-top:10px;font-size:.8rem}
+input[type=range]{width:100%}
+canvas{display:block;width:100vw;height:100vh}
+</style>
+</head>
+<body>
+
+<div id="dashboard">
+<div id="alarm-banner">THRESHOLD VIOLATION</div>
+<div style="font-size:1.2rem;margin-bottom:10px;font-weight:bold;">📡 COMPLIANCE MONITOR</div>
+
+<div class="limit-control">
+LIMIT THRESHOLD: <span id="limit-val">70</span>%
+<input type="range" id="limitSlider" min="0" max="100" value="70">
+</div>
+
+<div class="controls">
+<button id="resetPeak">RESET PEAK HOLD</button>
+</div>
+</div>
+
+<canvas id="mainCanvas"></canvas>
+
+<script>
+let limitThreshold = 0.7;
+let peakHoldData = new Float32Array(512).fill(0);
+
+const canvas=document.getElementById("mainCanvas");
+const ctx=canvas.getContext("2d");
+canvas.width=window.innerWidth;
+canvas.height=window.innerHeight;
+
+const socket=new WebSocket("ws://localhost:8080");
+socket.binaryType="arraybuffer";
+
+socket.onmessage=(event)=>{
+const incoming=new Float32Array(event.data);
+let alarm=false;
+
+for(let i=0;i<incoming.length;i++){
+if(incoming[i]>peakHoldData[i]) peakHoldData[i]=incoming[i];
+if(incoming[i]>limitThreshold) alarm=true;
+}
+
+document.body.classList.toggle("alarm-active",alarm);
+document.getElementById("alarm-banner").style.display=alarm?"block":"none";
+
+draw(incoming);
+};
+
+function draw(data){
+ctx.fillStyle="black";
+ctx.fillRect(0,0,canvas.width,canvas.height);
+
+ctx.strokeStyle="#00ffcc";
+ctx.beginPath();
+
+for(let i=0;i<data.length;i++){
+let x=i/data.length*canvas.width;
+let y=canvas.height-(data[i]*canvas.height);
+ctx.lineTo(x,y);
+}
+
+ctx.stroke();
+}
+
+document.getElementById("limitSlider").oninput=e=>{
+limitThreshold=e.target.value/100;
+document.getElementById("limit-val").innerText=e.target.value;
+};
+</script>
+
+</body>
+</html>
